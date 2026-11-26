@@ -1,74 +1,45 @@
 package com.basics.sessionpulse;
 
-import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
-import android.widget.Button;
 import android.widget.TextView;
 
 import androidx.activity.EdgeToEdge;
-import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
 
-import java.time.Instant;
-import java.time.LocalTime;
+import java.time.DayOfWeek;
 import java.time.ZoneId;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-
-import retrofit2.Call;
-import retrofit2.Callback;
-import retrofit2.Response;
-import retrofit2.Retrofit;
-import retrofit2.converter.gson.GsonConverterFactory;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 
 public class MainActivity extends AppCompatActivity {
 
-    private static final String PREFS = "sessionpulse_prefs";
-    private static final String KEY_DARK = "dark_mode";
-    private static final String BASE_CURRENCY = "USD";
-    private static final String SYMBOLS = "EUR,GBP,JPY,CHF";
+    Handler handler = new Handler(Looper.getMainLooper());
+    DateTimeFormatter format = DateTimeFormatter.ofPattern("HH:mm:ss");
 
-    private final Handler handler = new Handler(Looper.getMainLooper());
+    TextView sydneyTime, sydneyStatus;
+    TextView tokyoTime, tokyoStatus;
+    TextView londonTime, londonStatus;
+    TextView newYorkTime, newYorkStatus;
+    TextView overlapBanner;
 
-    private MarketAdapter adapter;
-    private Market london;
-    private Market newYork;
-
-    private TextView overlapBanner;
-    private TextView ratesText;
-    private Button retryButton;
-
-    private RatesApi ratesApi;
-    private SharedPreferences prefs;
-
-    // Runs every second while the screen is visible.
-    private final Runnable ticker = new Runnable() {
+    // This code runs again and again, every 1 second
+    Runnable ticker = new Runnable() {
         @Override
         public void run() {
-            tick();
+            updateAll();
             handler.postDelayed(this, 1000);
         }
     };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // Apply the saved dark/light choice before the screen is built.
-        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        boolean dark = prefs.getBoolean(KEY_DARK, false);
-        AppCompatDelegate.setDefaultNightMode(
-                dark ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO);
-
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
@@ -78,112 +49,66 @@ public class MainActivity extends AppCompatActivity {
             return insets;
         });
 
+        // Connect each variable to its view in the XML file
+        sydneyTime = findViewById(R.id.sydneyTime);
+        sydneyStatus = findViewById(R.id.sydneyStatus);
+        tokyoTime = findViewById(R.id.tokyoTime);
+        tokyoStatus = findViewById(R.id.tokyoStatus);
+        londonTime = findViewById(R.id.londonTime);
+        londonStatus = findViewById(R.id.londonStatus);
+        newYorkTime = findViewById(R.id.newYorkTime);
+        newYorkStatus = findViewById(R.id.newYorkStatus);
         overlapBanner = findViewById(R.id.overlapBanner);
-        ratesText = findViewById(R.id.ratesText);
-        retryButton = findViewById(R.id.retryButton);
-        Button darkButton = findViewById(R.id.darkButton);
-
-        // Markets: name, time zone, local opening and closing time.
-        london = new Market("London", ZoneId.of("Europe/London"),
-                LocalTime.of(8, 0), LocalTime.of(17, 0));
-        newYork = new Market("New York", ZoneId.of("America/New_York"),
-                LocalTime.of(8, 0), LocalTime.of(17, 0));
-
-        List<Market> markets = Arrays.asList(
-                new Market("Sydney", ZoneId.of("Australia/Sydney"),
-                        LocalTime.of(7, 0), LocalTime.of(16, 0)),
-                new Market("Tokyo", ZoneId.of("Asia/Tokyo"),
-                        LocalTime.of(9, 0), LocalTime.of(18, 0)),
-                london,
-                newYork
-        );
-
-        adapter = new MarketAdapter(markets);
-        RecyclerView rv = findViewById(R.id.marketList);
-        rv.setLayoutManager(new LinearLayoutManager(this));
-        rv.setAdapter(adapter);
-
-        // Dark mode button: save the choice and apply it.
-        darkButton.setOnClickListener(v -> {
-            boolean newValue = !prefs.getBoolean(KEY_DARK, false);
-            prefs.edit().putBoolean(KEY_DARK, newValue).apply();
-            AppCompatDelegate.setDefaultNightMode(
-                    newValue ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO);
-        });
-
-        // Rates: build Retrofit once, then load.
-        Retrofit retrofit = new Retrofit.Builder()
-                .baseUrl("https://api.frankfurter.dev/")
-                .addConverterFactory(GsonConverterFactory.create())
-                .build();
-        ratesApi = retrofit.create(RatesApi.class);
-
-        retryButton.setOnClickListener(v -> loadRates());
-        loadRates();
     }
 
-    /** One tick: update all clocks and the overlap banner. */
-    private void tick() {
-        Instant now = Instant.now();
-        adapter.setNow(now);
+    // Updates all four markets and the overlap banner
+    void updateAll() {
+        showMarket("Australia/Sydney", 7, 16, sydneyTime, sydneyStatus);
+        showMarket("Asia/Tokyo", 9, 18, tokyoTime, tokyoStatus);
+        boolean londonOpen = showMarket("Europe/London", 8, 17, londonTime, londonStatus);
+        boolean newYorkOpen = showMarket("America/New_York", 8, 17, newYorkTime, newYorkStatus);
 
-        boolean overlap = london.isOpen(now) && newYork.isOpen(now);
-        overlapBanner.setVisibility(overlap ? View.VISIBLE : View.GONE);
-    }
-
-    /** Downloads the latest rates in the background (Retrofit enqueue). */
-    private void loadRates() {
-        ratesText.setText("Loading rates...");
-        retryButton.setVisibility(View.GONE);
-
-        ratesApi.getLatest(BASE_CURRENCY, SYMBOLS).enqueue(new Callback<RatesResponse>() {
-            @Override
-            public void onResponse(@NonNull Call<RatesResponse> call,
-                                   @NonNull Response<RatesResponse> response) {
-                if (response.isSuccessful() && response.body() != null) {
-                    showRates(response.body());
-                } else {
-                    showRatesError();
-                }
-            }
-
-            @Override
-            public void onFailure(@NonNull Call<RatesResponse> call, @NonNull Throwable t) {
-                showRatesError();   // for example: no internet connection
-            }
-        });
-    }
-
-    private void showRates(RatesResponse data) {
-        Map<String, Double> rates = data.getRates();
-        if (rates == null || rates.isEmpty()) {
-            showRatesError();
-            return;
+        if (londonOpen && newYorkOpen) {
+            overlapBanner.setVisibility(View.VISIBLE);
+        } else {
+            overlapBanner.setVisibility(View.GONE);
         }
-        StringBuilder sb = new StringBuilder();
-        for (String symbol : SYMBOLS.split(",")) {
-            Double value = rates.get(symbol);
-            if (value != null) {
-                sb.append(String.format(Locale.US, "1 %s = %.4f %s%n",
-                        BASE_CURRENCY, value, symbol));
-            }
+    }
+
+    // Shows the time and OPEN/CLOSED for one market.
+    // Returns true if the market is open.
+    boolean showMarket(String zoneName, int openHour, int closeHour,
+                       TextView timeView, TextView statusView) {
+
+        ZonedDateTime now = ZonedDateTime.now(ZoneId.of(zoneName));
+        timeView.setText(now.format(format));
+
+        DayOfWeek day = now.getDayOfWeek();
+        boolean weekend = (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY);
+        int hour = now.getHour();
+
+        boolean open = !weekend && hour >= openHour && hour < closeHour;
+
+        if (open) {
+            statusView.setText("OPEN");
+            statusView.setTextColor(Color.parseColor("#27500A"));
+            statusView.setBackgroundColor(Color.parseColor("#EAF3DE"));
+        } else {
+            statusView.setText("CLOSED");
+            statusView.setTextColor(Color.parseColor("#5F5E5A"));
+            statusView.setBackgroundColor(Color.parseColor("#F1EFE8"));
         }
-        sb.append("Daily reference rates, date: ").append(data.getDate());
-        ratesText.setText(sb.toString());
+        return open;
     }
 
-    private void showRatesError() {
-        ratesText.setText("Could not load rates. Check your internet connection.");
-        retryButton.setVisibility(View.VISIBLE);
-    }
-
-    // Lifecycle: run the clock only while the screen is visible (saves battery).
+    // Start the clock when the screen appears
     @Override
     protected void onStart() {
         super.onStart();
         handler.post(ticker);
     }
 
+    // Stop the clock when the screen is hidden (saves battery)
     @Override
     protected void onStop() {
         super.onStop();
