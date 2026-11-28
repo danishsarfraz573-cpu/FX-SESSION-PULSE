@@ -1,72 +1,108 @@
+
 package com.basics.sessionpulse;
 
-import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.widget.TextView;
+import android.graphics.Color;
 
-import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
 
 import java.time.DayOfWeek;
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 
 public class MainActivity extends AppCompatActivity {
 
-    Handler handler = new Handler(Looper.getMainLooper());
-    DateTimeFormatter format = DateTimeFormatter.ofPattern("HH:mm:ss");
-
+    // TextViews
     TextView sydneyTime, sydneyStatus;
     TextView tokyoTime, tokyoStatus;
     TextView londonTime, londonStatus;
     TextView newYorkTime, newYorkStatus;
     TextView overlapBanner;
 
-    // This code runs again and again, every 1 second
-    Runnable ticker = new Runnable() {
-        @Override
-        public void run() {
-            updateAll();
-            handler.postDelayed(this, 1000);
-        }
-    };
+    // Market objects
+    Market sydney;
+    Market tokyo;
+    Market london;
+    Market newYork;
+
+    // Handler for automatic updates
+    Handler handler = new Handler(Looper.getMainLooper());
+
+    // Time format
+    DateTimeFormatter formatter =
+            DateTimeFormatter.ofPattern("hh:mm:ss a");
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
-            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
-            return insets;
-        });
 
-        // Connect each variable to its view in the XML file
+        // Connect Java with XML
         sydneyTime = findViewById(R.id.sydneyTime);
         sydneyStatus = findViewById(R.id.sydneyStatus);
+
         tokyoTime = findViewById(R.id.tokyoTime);
         tokyoStatus = findViewById(R.id.tokyoStatus);
+
         londonTime = findViewById(R.id.londonTime);
         londonStatus = findViewById(R.id.londonStatus);
+
         newYorkTime = findViewById(R.id.newYorkTime);
         newYorkStatus = findViewById(R.id.newYorkStatus);
+
         overlapBanner = findViewById(R.id.overlapBanner);
+
+        // Create markets
+        sydney = new Market(
+                "Sydney",
+                java.time.ZoneId.of("Australia/Sydney"),
+                java.time.LocalTime.of(7, 0),
+                java.time.LocalTime.of(16, 0)
+        );
+
+        tokyo = new Market(
+                "Tokyo",
+                java.time.ZoneId.of("Asia/Tokyo"),
+                java.time.LocalTime.of(9, 0),
+                java.time.LocalTime.of(18, 0)
+        );
+
+        london = new Market(
+                "London",
+                java.time.ZoneId.of("Europe/London"),
+                java.time.LocalTime.of(8, 0),
+                java.time.LocalTime.of(17, 0)
+        );
+
+        newYork = new Market(
+                "New York",
+                java.time.ZoneId.of("America/New_York"),
+                java.time.LocalTime.of(8, 0),
+                java.time.LocalTime.of(17, 0)
+        );
+
+        // Update market information
+        updateMarkets();
+
+        // Update time every second
+        handler.postDelayed(updateRunnable, 1000);
     }
 
-    // Updates all four markets and the overlap banner
-    void updateAll() {
-        showMarket("Australia/Sydney", 7, 16, sydneyTime, sydneyStatus);
-        showMarket("Asia/Tokyo", 9, 18, tokyoTime, tokyoStatus);
-        boolean londonOpen = showMarket("Europe/London", 8, 17, londonTime, londonStatus);
-        boolean newYorkOpen = showMarket("America/New_York", 8, 17, newYorkTime, newYorkStatus);
+    // This method updates all market times and statuses
+    private void updateMarkets() {
+
+        updateMarket(sydney, sydneyTime, sydneyStatus);
+        updateMarket(tokyo, tokyoTime, tokyoStatus);
+        updateMarket(london, londonTime, londonStatus);
+        updateMarket(newYork, newYorkTime, newYorkStatus);
+
+        // Check London and New York overlap
+        boolean londonOpen = isMarketOpen(london);
+        boolean newYorkOpen = isMarketOpen(newYork);
 
         if (londonOpen && newYorkOpen) {
             overlapBanner.setVisibility(View.VISIBLE);
@@ -75,43 +111,60 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // Shows the time and OPEN/CLOSED for one market.
-    // Returns true if the market is open.
-    boolean showMarket(String zoneName, int openHour, int closeHour,
-                       TextView timeView, TextView statusView) {
+    // This method displays time and status of one market
+    private void updateMarket(
+            Market market,
+            TextView timeText,
+            TextView statusText) {
 
-        ZonedDateTime now = ZonedDateTime.now(ZoneId.of(zoneName));
-        timeView.setText(now.format(format));
+        ZonedDateTime currentTime =
+                ZonedDateTime.now(market.getZoneId());
 
-        DayOfWeek day = now.getDayOfWeek();
-        boolean weekend = (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY);
-        int hour = now.getHour();
+        timeText.setText(currentTime.format(formatter));
 
-        boolean open = !weekend && hour >= openHour && hour < closeHour;
-
-        if (open) {
-            statusView.setText("OPEN");
-            statusView.setTextColor(Color.parseColor("#27500A"));
-            statusView.setBackgroundColor(Color.parseColor("#EAF3DE"));
+        if (isMarketOpen(market)) {
+            statusText.setText("OPEN");
+            statusText.setTextColor(Color.parseColor("#008000"));
         } else {
-            statusView.setText("CLOSED");
-            statusView.setTextColor(Color.parseColor("#5F5E5A"));
-            statusView.setBackgroundColor(Color.parseColor("#F1EFE8"));
+            statusText.setText("CLOSED");
+            statusText.setTextColor(Color.RED);
         }
-        return open;
     }
 
-    // Start the clock when the screen appears
-    @Override
-    protected void onStart() {
-        super.onStart();
-        handler.post(ticker);
+    // This method checks whether a market is open
+    private boolean isMarketOpen(Market market) {
+
+        ZonedDateTime currentTime =
+                ZonedDateTime.now(market.getZoneId());
+
+        DayOfWeek day = currentTime.getDayOfWeek();
+
+        // Forex market is closed on Saturday and Sunday
+        if (day == DayOfWeek.SATURDAY ||
+                day == DayOfWeek.SUNDAY) {
+            return false;
+        }
+
+        java.time.LocalTime time = currentTime.toLocalTime();
+
+        return !time.isBefore(market.getOpenTime())
+                && time.isBefore(market.getCloseTime());
     }
 
-    // Stop the clock when the screen is hidden (saves battery)
+    // Automatically update the screen
+    private Runnable updateRunnable = new Runnable() {
+        @Override
+        public void run() {
+            updateMarkets();
+            handler.postDelayed(this, 1000);
+        }
+    };
+
     @Override
-    protected void onStop() {
-        super.onStop();
-        handler.removeCallbacks(ticker);
+    protected void onDestroy() {
+        super.onDestroy();
+
+        // Stop automatic updates
+        handler.removeCallbacks(updateRunnable);
     }
 }
