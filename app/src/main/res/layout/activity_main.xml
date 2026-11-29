@@ -8,14 +8,16 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="30dp">
 
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="293dp"
             android:layout_height="wrap_content"
-            android:text="FX Session Pulse"
+            android:text= "FX Session Pulse"
             android:textSize="24sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+
+            />
 
         <TextView
             android:id="@+id/overlapBanner"
@@ -123,12 +125,15 @@
         </LinearLayout>
 
         <!-- New York -->
+
+        <!-- Forex Rates -->
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
+            android:layout_marginTop="16dp"
             android:gravity="center_vertical"
-            android:layout_marginTop="16dp">
+            android:orientation="horizontal">
 
             <TextView
                 android:layout_width="0dp"
@@ -153,7 +158,6 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Forex Rates -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
